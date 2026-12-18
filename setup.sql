@@ -9,6 +9,7 @@ create table if not exists public.docs (
 );
 
 alter table public.docs enable row level security;
+grant select, insert, update, delete on public.docs to authenticated;
 alter table public.docs replica identity full;
 
 drop policy if exists "inloggade kan allt" on public.docs;
