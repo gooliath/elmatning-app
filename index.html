@@ -315,8 +315,9 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&!document.a
 /* ---------- vyer ---------- */
 /* ---------- steg-för-steg-avläsning ---------- */
 let wzI=null;const wzD={};
+const idag=()=>new Date().toLocaleDateString('sv-SE'),dag=d=>d?new Date(d+'T12:00').toLocaleDateString('sv-SE',{day:'numeric',month:'short'}):'';
 function wzSteps(){const s=[{t:'e'}];for(const p of props()){for(const o of objsOf(p.id))s.push({t:'m',p,o})}s.push({t:'done'});return s}
-function wzStart(){const s=wzSteps();if(!props().some(p=>bill(per,p.id)?.elKr!=null))return 0;const i=s.findIndex(x=>x.t==='m'&&rdg(per,x.o.id)?.kwh==null);return i<0?s.length-1:i}
+function wzStart(){const s=wzSteps();if(!props().some(p=>bill(per,p.id)?.elKr!=null)&&!s.some(x=>x.t==='m'&&rdg(per,x.o.id)?.kwh!=null))return 0;const i=s.findIndex(x=>x.t==='m'&&rdg(per,x.o.id)?.kwh==null);return i<0?s.length-1:i}
 const wzKey=x=>x.t==='e'?'e':x.t==='m'?'m_'+x.o.id:'d';
 const hasHeat=pid=>objsOf(pid).some(o=>+o.heat>0);
 function vWiz(){
@@ -344,7 +345,7 @@ function vWiz(){
     return head+`<form id="wzf" class="wz"><p class="wzs">${esc(x.p.name)} · mätare ${pos} av ${n}</p>
     <h2 class="wzt" style="font-size:clamp(32px,9vw,46px)">${esc(x.o.namn||'Ledig lokal')}</h2><p class="wzn" style="font-size:19px;color:var(--ink)">${esc(lokal(x.o))}</p>
     <label class="bigl">Mätarställning nu, kWh<input id="wz_meter" class="bigi" inputmode="decimal" enterkeyhint="next" autocomplete="off" value="${esc(meter)}" data-wz="meter"></label>
-    ${prev.meter!=null?`<p class="note">Förra ställningen (${esc(MON[+pp.slice(5)-1].toLowerCase())}): <b>${esc(num(prev.meter))}</b></p>`:
+    ${prev.meter!=null?`<p class="note">Förra ställningen (${esc(MON[+pp.slice(5)-1].toLowerCase())}${prev.at?', avläst '+esc(dag(prev.at)):''}${prev.by?' av '+esc(prev.by):''}): <b>${esc(num(prev.meter))}</b></p>`:
       `<label class="note" style="margin-top:12px">Förra månadens ställning saknas – fyll i den så räknas förbrukningen ut<input id="wz_pm" inputmode="decimal" autocomplete="off" value="${esc(pm)}" data-wz="pm"></label>`}
     <div id="wzc" class="wzc">${wzCalc(x)}</div>
     <details class="wzx"${d.maint!=null||cur.maint?' open':''}><summary>Underhåll denna månad${prev.maint?` (förra: ${esc(kr(prev.maint))})`:''}</summary>
@@ -354,7 +355,8 @@ function vWiz(){
   }
   const C=calc(per),miss=ms.filter(y=>rdg(per,y.o.id)?.kwh==null),ts=tenants(per);
   return head+`<div class="wz"><h2 class="wzt" style="font-size:34px">${miss.length?'Nästan klart':'Klart!'}</h2>
-  ${C.filter(x=>x.rows.length&&x.b?.elKr==null&&!C.T).map(x=>`<p class="chip warn" style="display:inline-block">Elfakturan för ${esc(x.pr.name)} är inte inlagd – elen blir 0 kr tills den finns</p>`).join(' ')}
+  ${C.filter(x=>x.rows.length&&x.b?.elKr==null&&!C.T).map(x=>`<p class="chip warn" style="display:inline-block">Elfakturan för ${esc(x.pr.name)} är inte inlagd än – elen blir 0 kr tills du fyller i den</p>`).join(' ')}
+  ${props().some(p=>bill(per,p.id)?.elKr==null)&&!C.T?`<p style="margin:10px 0 0"><button class="btn" data-a="wzfirst">Fyll i fakturorna</button></p><p class="note">Fakturorna kan fyllas i när de kommer. Öppna Avläsning för ${esc(perName(per).toLowerCase())} igen, eller skriv in dem under Fastigheter.</p>`:''}
   <p class="wzn">${miss.length?`${miss.length} mätare saknar avläsning: ${esc(miss.map(y=>lokal(y.o)).join(', '))}.`:`Alla ${ms.length} mätare är avlästa för ${esc(perName(per).toLowerCase())}.`}</p>
   <section class="card" style="margin-top:14px"><div class="ch"><h2 style="font-size:19px">Att fakturera</h2><span class="sum">${esc(kr(Math.round(ts.reduce((a,t)=>a+t.tot,0))))}</span></div>${tenantRows(ts)}</section>
   <div class="wzb"><button class="btn" data-a="wzback">Tillbaka</button><a class="btn p" href="#fakturor" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;grid-column:span 2">Till fakturorna</a></div></div>`;
@@ -378,7 +380,7 @@ function wzSave(){
     if(pm!=null&&m<pm){toast('Ställningen är lägre än förra månaden');return false}
     if(pm==null){toast('Förra ställningen behövs för att räkna förbrukningen');return false}
     if(prev.meter==null)put('readings',pp+'_'+x.o.id,{...(rdg(pp,x.o.id)||{period:pp,obj:x.o.id}),meter:pm},true);
-    cur.meter=m;cur.kwh=Math.round((m-pm)*100)/100;if(me)cur.by=me;else delete cur.by;
+    cur.meter=m;cur.kwh=Math.round((m-pm)*100)/100;cur.at=idag();if(me)cur.by=me;else delete cur.by;
     if(mt!=null)cur.maint=mt;else delete cur.maint;
     put('readings',id,cur,true);
   }
@@ -440,7 +442,7 @@ function vAvl(){
   const os=objsOf(propSel), sumK=os.reduce((s,o)=>s+(+rdg(per,o.id)?.kwh||0),0);
   return `<a class="btn p wzgo" href="#lasav">Starta steg-för-steg-avläsning</a><div class="tabs" role="group" aria-label="Fastighet">${props().map(p=>`<button data-prop="${esc(p.id)}" aria-pressed="${p.id===propSel}">${esc(p.name)}</button>`).join('')}</div>
   <section class="card"><div class="ch"><h2>Avläsningar</h2></div>
-  ${os.length?os.map(o=>{const r=rdg(per,o.id)||{},pm=rdg(shift(per,-1),o.id)?.meter;return `<div class="obj"><h3>${esc(o.namn||'Ledig')} <span>${esc(lokal(o))}${r.by?` · avläst av ${esc(r.by)}`:''}</span></h3><div class="f">
+  ${os.length?os.map(o=>{const r=rdg(per,o.id)||{},pm=rdg(shift(per,-1),o.id)?.meter;return `<div class="obj"><h3>${esc(o.namn||'Ledig')} <span>${esc(lokal(o))}${r.at||r.by?` · avläst${r.at?' '+esc(dag(r.at)):''}${r.by?' av '+esc(r.by):''}`:''}</span></h3><div class="f">
     <label>Mätarställning${pm!=null?' (förra '+esc(num(pm))+')':''}<input id="m_${esc(o.id)}" inputmode="decimal" data-r="meter" data-o="${esc(o.id)}" value="${r.meter??''}"></label>
     <label>Förbrukning, kWh<input id="k_${esc(o.id)}" inputmode="decimal" data-r="kwh" data-o="${esc(o.id)}" value="${r.kwh??''}" placeholder="0"></label>
     <label>Underhåll, kr<input id="u_${esc(o.id)}" inputmode="decimal" data-r="maint" data-o="${esc(o.id)}" value="${r.maint??''}" placeholder="0"></label></div></div>`}).join(''):'<p class="note">Inga lokaler i den här fastigheten. Lägg till under Kunder.</p>'}
@@ -592,6 +594,7 @@ document.addEventListener('click',async e=>{
   if(t.dataset.pdel){const id=t.dataset.pdel;if(objsOf(id).length){toast('Ta först bort fastighetens objekt under Kunder');return}
     if(t.dataset.sure){const s={...settings()};s.props=props().filter(p=>p.id!==id);put('settings','main',s);render()}else{t.dataset.sure=1;t.textContent='Tryck igen'}return}
   if(a==='wzback'){wzGo(wzI-1);return}
+  if(a==='wzfirst'){wzGo(0);return}
   if(a==='wzskip'){delete wzD[wzKey(wzSteps()[wzI])];wzGo(wzI+1);return}
   if(a==='logout'&&sb){await sb.auth.signOut();location.reload();return}
   if(a==='iclose')$('dlg').close();
@@ -622,7 +625,7 @@ document.addEventListener('change',async e=>{
     const v=t.dataset.r==='water'?pShare(t.value):pNum(t.value);if(Number.isNaN(v)){t.setCustomValidity('Ogiltigt tal');t.reportValidity();return}t.setCustomValidity('');
     const id=per+'_'+t.dataset.o,cur={...(S.readings[id]||{period:per,obj:t.dataset.o})};
     if(v==null)delete cur[t.dataset.r];else cur[t.dataset.r]=v;
-    if(t.dataset.r==='meter'&&v!=null){const pm=rdg(shift(per,-1),t.dataset.o)?.meter;
+    if(t.dataset.r==='meter'&&v!=null){cur.at=idag();if(me)cur.by=me;const pm=rdg(shift(per,-1),t.dataset.o)?.meter;
       if(pm!=null&&v>=pm){cur.kwh=Math.round((v-pm)*100)/100;const k=$('k_'+t.dataset.o);if(k)k.value=cur.kwh}
       else if(pm!=null)toast('Ställningen är lägre än förra månaden – kontrollera')}
     const empty=cur.kwh==null&&cur.water==null&&cur.maint==null&&cur.meter==null;
