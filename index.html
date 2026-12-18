@@ -205,7 +205,7 @@ function calc(p){
     const sumH=os.reduce((s,o)=>s+(+o.heat||0),0);
     const rows=os.map(o=>{
       const r=rdg(p,o.id)||{}, k=+r.kwh||0;
-      const el=T?(sumAll?Math.round(T.elKr*k/sumAll):0):(b?.elKr&&sumK?Math.round(b.elKr*k/sumK):0);
+      const el=b?.elKr!=null?(sumK?Math.round(b.elKr*k/sumK):0):(T&&sumAll?Math.round(T.elKr*k/sumAll):0);
       const va=b?.vatten?Math.round(b.vatten*(+(r.water??o.water)||0)):0;
       const hv=b?.varme?Math.round(b.varme*(+o.heat||0)):0;
       const un=+r.maint||0, summa=el+va+hv+un, moms=summa*vat;
@@ -316,7 +316,7 @@ document.addEventListener('focusout',()=>setTimeout(()=>{if(pending&&!document.a
 /* ---------- steg-för-steg-avläsning ---------- */
 let wzI=null;const wzD={};
 function wzSteps(){const s=[{t:'e'}];for(const p of props()){for(const o of objsOf(p.id))s.push({t:'m',p,o})}s.push({t:'done'});return s}
-function wzStart(){const s=wzSteps();if(!bill(per,'_total'))return 0;const i=s.findIndex(x=>x.t==='m'&&rdg(per,x.o.id)?.kwh==null);return i<0?s.length-1:i}
+function wzStart(){const s=wzSteps();if(!props().some(p=>bill(per,p.id)?.elKr!=null))return 0;const i=s.findIndex(x=>x.t==='m'&&rdg(per,x.o.id)?.kwh==null);return i<0?s.length-1:i}
 const wzKey=x=>x.t==='e'?'e':x.t==='m'?'m_'+x.o.id:'d';
 const hasHeat=pid=>objsOf(pid).some(o=>+o.heat>0);
 function vWiz(){
@@ -326,13 +326,12 @@ function vWiz(){
   const head=`<div class="wzh"><a href="#avlasning" class="btn s">Avbryt</a><span>${esc(perName(per))}</span></div>
   <div class="prog"><i style="width:${(wzI/(s.length-1))*100}%"></i></div>`;
   if(x.t==='e'){
-    const T=bill(per,'_total')||{},d=wzD.e||{},v=(k,def)=>esc(d[k]??def??'');
+    const d=wzD.e||{},v=(k,def)=>esc(d[k]??def??'');
     return head+`<form id="wzf" class="wz"><p class="wzs">Steg 1 · fakturorna</p>
-    <h2 class="wzt" style="font-size:34px">Månadens fakturor</h2><p class="wzn">Skriv in beloppen för ${esc(perName(per).toLowerCase())}. Elen delas upp efter vad varje hyresgäst har använt. Vatten och fjärrvärme delas enligt andelarna under Kunder.</p>
-    <h3 class="wzg">Elfakturan (alla fastigheter)</h3>
-    <div class="f2"><label>El, kr<input id="wz_elKr" class="midi" inputmode="decimal" autocomplete="off" value="${v('elKr',T.elKr)}" data-wz="elKr"></label>
-    <label>El, kWh<input id="wz_kwh" class="midi" inputmode="decimal" autocomplete="off" value="${v('kwh',T.kwh)}" data-wz="kwh"></label></div>
+    <h2 class="wzt" style="font-size:34px">Månadens fakturor</h2><p class="wzn">Skriv in beloppen för ${esc(perName(per).toLowerCase())}. Varje fastighets elfaktura delas upp på dess hyresgäster efter vad de har använt. Vatten och fjärrvärme delas enligt andelarna under Kunder.</p>
     ${props().map(p=>{const b=bill(per,p.id)||{};return `<h3 class="wzg">${esc(p.name)}</h3><div class="f2">
+      <label>El, kr<input id="wz_el_${esc(p.id)}" class="midi" inputmode="decimal" autocomplete="off" value="${v('el_'+p.id,b.elKr)}" data-wz="el_${esc(p.id)}"></label>
+      <label>El, kWh<input id="wz_kw_${esc(p.id)}" class="midi" inputmode="decimal" autocomplete="off" value="${v('kw_'+p.id,b.kwh)}" data-wz="kw_${esc(p.id)}"></label>
       <label>Vatten, kr<input id="wz_va_${esc(p.id)}" class="midi" inputmode="decimal" autocomplete="off" value="${v('va_'+p.id,b.vatten)}" data-wz="va_${esc(p.id)}"></label>
       ${hasHeat(p.id)?`<label>Fjärrvärme, kr<input id="wz_hv_${esc(p.id)}" class="midi" inputmode="decimal" autocomplete="off" value="${v('hv_'+p.id,b.varme)}" data-wz="hv_${esc(p.id)}"></label>`:''}</div>`}).join('')}
     <p class="note" style="text-align:center">Har du inte alla fakturor än? Läs av mätarna först och fyll i resten senare under Fastigheter.</p>
@@ -355,7 +354,7 @@ function vWiz(){
   }
   const C=calc(per),miss=ms.filter(y=>rdg(per,y.o.id)?.kwh==null),ts=tenants(per);
   return head+`<div class="wz"><h2 class="wzt" style="font-size:34px">${miss.length?'Nästan klart':'Klart!'}</h2>
-  ${C.T?'':'<p class="chip warn" style="display:inline-block">Elfakturan är inte inlagd – elen blir 0 kr tills den finns</p>'}
+  ${C.filter(x=>x.rows.length&&x.b?.elKr==null&&!C.T).map(x=>`<p class="chip warn" style="display:inline-block">Elfakturan för ${esc(x.pr.name)} är inte inlagd – elen blir 0 kr tills den finns</p>`).join(' ')}
   <p class="wzn">${miss.length?`${miss.length} mätare saknar avläsning: ${esc(miss.map(y=>lokal(y.o)).join(', '))}.`:`Alla ${ms.length} mätare är avlästa för ${esc(perName(per).toLowerCase())}.`}</p>
   <section class="card" style="margin-top:14px"><div class="ch"><h2 style="font-size:19px">Att fakturera</h2><span class="sum">${esc(kr(Math.round(ts.reduce((a,t)=>a+t.tot,0))))}</span></div>${tenantRows(ts)}</section>
   <div class="wzb"><button class="btn" data-a="wzback">Tillbaka</button><a class="btn p" href="#fakturor" style="display:inline-flex;align-items:center;justify-content:center;text-decoration:none;grid-column:span 2">Till fakturorna</a></div></div>`;
@@ -384,16 +383,15 @@ function wzSave(){
     put('readings',id,cur,true);
   }
   if(x.t==='e'){
-    const T=bill(per,'_total')||{},g=(k,def)=>pNum(d[k]??def);
-    const kr_=g('elKr',T.elKr),kw=g('kwh',T.kwh),pv=props().map(p=>{const b=bill(per,p.id)||{};return{p,b,va:g('va_'+p.id,b.vatten),hv:g('hv_'+p.id,b.varme)}});
-    if([kr_,kw,...pv.flatMap(z=>[z.va,z.hv])].some(Number.isNaN)){toast('Kontrollera siffrorna – bara tal');return false}
-    if((kr_==null)!==(kw==null)){toast('Fyll i både kronor och kWh för elen');return false}
-    if(kr_!=null)put('bills',per+'__total',{period:per,prop:'_total',elKr:kr_,kwh:kw},true);
-    for(const z of pv)if(z.va!=null||z.hv!=null){const nb={...z.b,period:per,prop:z.p.id};if(z.va!=null)nb.vatten=z.va;if(z.hv!=null)nb.varme=z.hv;put('bills',per+'_'+z.p.id,nb,true)}
+    const g=(k,def)=>pNum(d[k]??def);
+    const pv=props().map(p=>{const b=bill(per,p.id)||{};return{p,b,el:g('el_'+p.id,b.elKr),kw:g('kw_'+p.id,b.kwh),va:g('va_'+p.id,b.vatten),hv:g('hv_'+p.id,b.varme)}});
+    if(pv.flatMap(z=>[z.el,z.kw,z.va,z.hv]).some(Number.isNaN)){toast('Kontrollera siffrorna – bara tal');return false}
+    const half=pv.find(z=>(z.el==null)!==(z.kw==null));if(half){toast('Fyll i både kronor och kWh för elen på '+half.p.name);return false}
+    for(const z of pv)if(z.el!=null||z.va!=null||z.hv!=null){const nb={...z.b,period:per,prop:z.p.id};if(z.el!=null){nb.elKr=z.el;nb.kwh=z.kw}if(z.va!=null)nb.vatten=z.va;if(z.hv!=null)nb.varme=z.hv;put('bills',per+'_'+z.p.id,nb,true)}
   }
   delete wzD[wzKey(x)];return true;
 }
-function wzGo(i){wzI=Math.max(0,Math.min(i,wzSteps().length-1));render();scrollTo(0,0);setTimeout(()=>{const f=$('wz_meter')||$('wz_elKr');if(f&&!f.value)f.focus()},50)}
+function wzGo(i){wzI=Math.max(0,Math.min(i,wzSteps().length-1));render();scrollTo(0,0);setTimeout(()=>{const f=$('wz_meter')||document.querySelector('#wzf input');if(f&&!f.value)f.focus()},50)}
 function lokLista(os){const g={};for(const o of os){const p=props().find(x=>x.id===o.prop)?.name||'';(g[p]=g[p]||[]).push(String(o.id).split('-').pop())}return Object.entries(g).map(([p,l])=>p+' '+l.join(', ')).join(' · ')}
 function tenantRows(ts){return `<ul class="rows">${ts.map(t=>`<li><button class="row tr" data-inv="${esc(t.key)}"><span class="nm">${esc(t.name)}<small>${esc(lokLista(t.items.map(x=>x.o)))} · ${t.miss.length?`<span class="miss">saknar avläsning</span>`:esc(num(t.kwh))+' kWh'}</small></span><span class="amt">${esc(kr(t.tot))}</span><span class="chev">›</span></button></li>`).join('')||'<li class="note">Inga hyresgäster ännu – lägg till under Kunder.</li>'}</ul>`}
 function render(){
@@ -412,8 +410,8 @@ function vFakt(){
   const tot=ts.reduce((s,t)=>s+t.tot,0),el=sm('el'),va=sm('va'),hv=sm('hv'),un=sm('un'),ex=el+va+hv+un||1;
   const n=C.reduce((s,x)=>s+x.rows.filter(r=>r.has).length,0),all=C.reduce((s,x)=>s+x.rows.length,0);
   const chips=[];
-  if(C.T){const d=C.sumAll-C.T.kwh,pc=C.T.kwh?d/C.T.kwh*100:0;chips.push(`<span class="chip ${Math.abs(pc)<=5?'ok':'warn'}">Elfaktura ${esc(kr(C.T.elKr))} för ${esc(num(C.T.kwh))} kWh · avläst ${esc(num(C.sumAll))} kWh (${pc>0?'+':''}${esc(pc.toFixed(1).replace('.',','))} %)</span>`)}
-  else chips.push('<a class="chip warn" href="#lasav" style="text-decoration:none">Elfakturan är inte inlagd</a>');
+  for(const x of C){if(x.b?.elKr!=null){const d=x.sumK-(+x.b.kwh||0),pc=x.b.kwh?d/x.b.kwh*100:0;chips.push(`<span class="chip ${Math.abs(pc)<=5?'ok':'warn'}">${esc(x.pr.name)}: el ${esc(kr(x.b.elKr))} för ${esc(num(x.b.kwh||0))} kWh · avläst ${esc(num(x.sumK))} kWh (${pc>0?'+':''}${esc(pc.toFixed(1).replace('.',','))} %)</span>`)}else if(!C.T&&x.rows.length)chips.push(`<a class="chip warn" href="#lasav" style="text-decoration:none">Elfakturan saknas för ${esc(x.pr.name)}</a>`)}
+  if(C.T&&!C.some(x=>x.b?.elKr!=null)){const d=C.sumAll-C.T.kwh,pc=C.T.kwh?d/C.T.kwh*100:0;chips.push(`<span class="chip ${Math.abs(pc)<=5?'ok':'warn'}">Elfaktura ${esc(kr(C.T.elKr))} för ${esc(num(C.T.kwh))} kWh · avläst ${esc(num(C.sumAll))} kWh (${pc>0?'+':''}${esc(pc.toFixed(1).replace('.',','))} %)</span>`)}
   for(const x of C){
     if(x.sumW>0&&!x.b?.vatten)chips.push(`<span class="chip warn">Vatten saknas för ${esc(x.pr.name)}</span>`);
     if(x.sumW>0&&Math.abs(x.sumW-1)>0.005)chips.push(`<span class="chip warn">Vattenandelarna i ${esc(x.pr.name)} blir ${esc(pct(x.sumW))}</span>`);
@@ -451,18 +449,18 @@ function vAvl(){
 
 function vFast(){
   if(!props().length)return newPropForm();
-  const y=per.slice(0,4), T=bill(per,'_total')||{};
-  const months=MON.map((m,i)=>{const k=y+'-'+String(i+1).padStart(2,'0');return{k,m,el:bill(k,'_total')?.elKr||0,ov:props().reduce((s,p)=>s+(bill(k,p.id)?.vatten||0)+(bill(k,p.id)?.varme||0),0)}});
+  const y=per.slice(0,4);
+  const months=MON.map((m,i)=>{const k=y+'-'+String(i+1).padStart(2,'0');return{k,m,el:(bill(k,'_total')?.elKr||0)+props().reduce((s,p)=>s+(bill(k,p.id)?.elKr||0),0),ov:props().reduce((s,p)=>s+(bill(k,p.id)?.vatten||0)+(bill(k,p.id)?.varme||0),0)}});
   const mx=Math.max(1,...months.map(m=>m.el+m.ov));
-  return `<section class="card"><div class="ch"><h2>Elfakturan</h2><span class="note" style="margin:0">${T.kwh?esc(nf2.format(T.elKr/T.kwh))+' kr/kWh':''}</span></div>
-    <div class="f2"><label>El, kr<input id="te_kr" inputmode="decimal" data-b="elKr" data-p="_total" value="${T.elKr??''}"></label>
-    <label>El, kWh<input id="te_kwh" inputmode="decimal" data-b="kwh" data-p="_total" value="${T.kwh??''}"></label></div>
-    <p class="note">Den gemensamma elfakturan för alla fastigheter, ${esc(perName(per).toLowerCase())}. Den fördelas på hyresgästerna efter hur många kWh var och en har använt.</p>
+  return `<section class="card"><div class="ch"><h2>Kostnad per månad</h2></div>
+    <p class="note">Varje fastighets elfaktura fördelas på dess hyresgäster efter hur många kWh var och en har använt.</p>
     <div class="hist" aria-label="Kostnad per månad ${esc(y)}">${months.map(m=>`<button class="hb" data-per="${m.k}" ${m.k===per?'aria-current="true"':''}><span>${m.m.slice(0,3)}</span><span class="bar"><i style="width:${m.el/mx*100}%;background:var(--rose)"></i><i style="width:${m.ov/mx*100}%;background:#7fc4ff"></i></span><span class="v">${m.el+m.ov?esc(kr(Math.round(m.el+m.ov))):'–'}</span></button>`).join('')}</div>
     <div class="key" style="margin-top:8px"><span class="el">El</span><span class="va">Vatten och värme</span></div></section>`+
   props().map(p=>{const b=bill(per,p.id)||{},os=objsOf(p.id);
     const who=(f,lbl)=>{const l=os.filter(o=>+o[f]>0);return l.length?`<p class="note" style="margin:4px 0 0">${lbl}: ${esc(l.map(o=>(o.namn||o.id)+' '+pct(+o[f])).join(', '))}${(()=>{const s=l.reduce((a,o)=>a+ +o[f],0);return s<0.995?` · resten (${esc(pct(1-s))}) står ni för själva`:''})()}</p>`:''};
-    return `<section class="card"><div class="ch"><h2>${esc(p.name)}</h2><span class="note" style="margin:0">${os.length} ${os.length===1?'lokal':'lokaler'}</span></div>
+    return `<section class="card"><div class="ch"><h2>${esc(p.name)}</h2><span class="note" style="margin:0">${os.length} ${os.length===1?'lokal':'lokaler'}${b.kwh&&b.elKr?' · '+esc(nf2.format(b.elKr/b.kwh))+' kr/kWh':''}</span></div>
+    <div class="f2"><label>El, kr<input id="be_${esc(p.id)}" inputmode="decimal" data-b="elKr" data-p="${esc(p.id)}" value="${b.elKr??''}"></label>
+    <label>El, kWh<input id="bk_${esc(p.id)}" inputmode="decimal" data-b="kwh" data-p="${esc(p.id)}" value="${b.kwh??''}"></label></div>
     <div class="f2"><label>Vatten, kr<input id="bv_${esc(p.id)}" inputmode="decimal" data-b="vatten" data-p="${esc(p.id)}" value="${b.vatten??''}"></label>
     <label>Fjärrvärme, kr<input id="bh_${esc(p.id)}" inputmode="decimal" data-b="varme" data-p="${esc(p.id)}" value="${b.varme??''}" placeholder="${hasHeat(p.id)?'':'används inte'}"></label></div>
     ${who('water','Vattnet betalas av')}${who('heat','Värmen betalas av')}
