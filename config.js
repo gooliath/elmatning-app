@@ -1,7 +1,7 @@
-// Fyll i från Supabase: Project Settings → API. Nyckeln "anon public" är gjord för att ligga i appen.
+// Anslutning till Supabase. Nyckeln "publishable" är gjord för att ligga i appen.
 window.APP_CONFIG = {
-  supabaseUrl: "",        // t.ex. "https://abcdefgh.supabase.co"
-  supabaseAnonKey: "",    // den långa "anon public"-nyckeln
+  supabaseUrl: "https://njninrvncirncmtplulm.supabase.co",
+  supabaseAnonKey: "sb_publishable_01ER0OXAokPvDJ272QNnLA_NtIP3adJ",
   loginEmail: "avlasning@bg-holding.app",
-  pinPrefix: "BGH-"       // lösenordet i Supabase blir BGH- följt av koden
+  pinPrefix: "BGH-"       // lösenordet i Supabase är BGH- följt av koden
 };
